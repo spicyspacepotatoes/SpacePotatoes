@@ -22,7 +22,7 @@ const c = document.getElementById('c');
 const ctx = c.getContext('2d');
 const W = 800, H = 600;
 const CAT_X = 400, CAT_Y = 300;
-const SWAT_REACH = 240;
+const SWAT_REACH = 400;
 
 // ── Audio ─────────────────────────────────────────────────────────────────────
 const AC = new (window.AudioContext || window.webkitAudioContext)();
@@ -57,6 +57,7 @@ function playSwat()   { noise(0.12, 2200, 0.28, 0.10); tone('square', 700, 350, 
 function playCrack()  { noise(0.09, 4000, 0.40, 0.08); tone('sawtooth', 280, 130, 0.12, 0.22); }
 function playShoot()  { noise(0.10, 3000, 0.16, 0.09); tone('sawtooth', 900, 300, 0.12, 0.10); }
 function playSplash() { noise(0.18, 1800, 0.22, 0.16); tone('sine', 620, 240, 0.14, 0.14); }
+function playLaser()  { tone('sawtooth', 1600, 220, 0.16, 0.10); tone('square', 2400, 900, 0.07, 0.05); }
 function playPop()    { noise(0.06, 3200, 0.22, 0.05); tone('sine', 480, 180, 0.07, 0.14); }
 
 function playMeow() {
@@ -336,7 +337,7 @@ let score, hp, tinCans, swatCount, elapsed;
 let mouseX = W/2, mouseY = H/2;
 let catAngle = 0, swatProgress = -1;
 let screenShake = 0;
-let potatoes, particles, floats;
+let potatoes, particles, floats, lasers = [];
 let spawnTimer, diffTimer, spawnInterval, maxSpd, meowTimer;
 let gameoverDelay = 0;
 let blinkTimer = 0, blinkOn = true;
@@ -351,10 +352,11 @@ function resetGame() {
   meowTimer = 9 + Math.random() * 6;
   hazards = []; milk = 100; shieldOn = false; shieldLock = false; shieldPulse = 0;
   chiliTimer = 4; shooterTimer = 6;
-  swatProgress = -1; screenShake = 0; gameoverDelay = 0;
+  swatProgress = -1; screenShake = 0; gameoverDelay = 0; lasers = [];
 }
 
 // ── Spawn ─────────────────────────────────────────────────────────────────────
+function potatoSpeed() { return mode === 'spicy' ? 0.6 : 1; }
 function maxLarge() { return 3 + Math.floor(elapsed / 60); }
 
 function spawnLarge() {
@@ -365,7 +367,7 @@ function spawnLarge() {
   else if (side === 2) { x = Math.random()*W; y = H+70; }
   else                 { x = -70; y = Math.random()*H; }
   const dx = CAT_X-x, dy = CAT_Y-y, dist = Math.hypot(dx, dy);
-  const spd = maxSpd * (0.8 + Math.random() * 0.4);
+  const spd = maxSpd * (0.8 + Math.random() * 0.4) * potatoSpeed();
   potatoes.push({
     x, y, vx: dx/dist*spd, vy: dy/dist*spd,
     r: 40 + Math.random()*12, angle: Math.random()*Math.PI*2,
@@ -377,7 +379,7 @@ function spawnChunks(x, y) {
   const n = 3 + Math.floor(Math.random()*2);
   for (let i = 0; i < n; i++) {
     const a = (i/n)*Math.PI*2 + Math.random()*0.5;
-    const spd = 65 + Math.random()*85;
+    const spd = (65 + Math.random()*85) * potatoSpeed();
     potatoes.push({
       x: x + Math.cos(a)*18, y: y + Math.sin(a)*18,
       vx: Math.cos(a)*spd, vy: Math.sin(a)*spd,
@@ -499,6 +501,32 @@ function drawMilkBar() {
   ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
   ctx.fillStyle = '#fff'; ctx.font = '10px monospace'; ctx.textAlign = 'left';
   ctx.fillText('MILK SHIELD [SPACE / RIGHT-CLICK]', bx, by + 22);
+}
+
+// ── Laser swat ────────────────────────────────────────────────────────────────
+function drawLasers() {
+  const spicy = mode === 'spicy';
+  for (const l of lasers) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, l.life);
+    ctx.lineCap = 'round';
+    ctx.shadowBlur = 24; ctx.shadowColor = spicy ? '#ff3300' : '#33ddff';
+    ctx.strokeStyle = spicy ? 'rgba(255,80,20,0.55)' : 'rgba(80,200,255,0.55)';
+    ctx.lineWidth = 12 * l.life + 2;
+    ctx.beginPath(); ctx.moveTo(l.x1, l.y1); ctx.lineTo(l.x2, l.y2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3 * l.life + 1;
+    ctx.beginPath(); ctx.moveTo(l.x1, l.y1); ctx.lineTo(l.x2, l.y2); ctx.stroke();
+    ctx.fillStyle = spicy ? '#ffcc66' : '#ccf4ff';
+    ctx.beginPath(); ctx.arc(l.x2, l.y2, 9 * l.life + 2, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// distance from point (px,py) to the segment (ax,ay)-(bx,by), plus how far along it lies
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx-ax, dy = by-ay, L2 = dx*dx + dy*dy;
+  const t = Math.max(0, Math.min(1, ((px-ax)*dx + (py-ay)*dy) / L2));
+  return { d: Math.hypot(px - (ax + t*dx), py - (ay + t*dy)), t };
 }
 
 // ── Particles & Floats ────────────────────────────────────────────────────────
@@ -658,6 +686,8 @@ function updateSpicy(dt) {
 }
 
 function updateFx(dt) {
+  for (const l of lasers) l.life -= dt * 5;
+  lasers = lasers.filter(l => l.life > 0);
   for (const p of particles) {
     p.x += p.vx*dt; p.y += p.vy*dt;
     p.vx *= 0.94; p.vy *= 0.94;
@@ -701,7 +731,8 @@ function drawGameScene() {
     if (h.type === 'shooter') drawShooter(h); else if (h.type === 'chili') drawChili(h); else drawSauce(h);
   }
 
-  drawCat(catAngle, swatProgress);
+  drawCat(catAngle, -1);
+  drawLasers();
   if (mode === 'spicy' && shieldOn && !shieldLock && milk > 0) drawShield();
 
   ctx.globalAlpha = 1;
@@ -835,60 +866,71 @@ c.addEventListener('click', e => {
     return;
   }
 
-  // Playing: swat check
-  if (Math.hypot(cx - CAT_X, cy - CAT_Y) > SWAT_REACH) return;
+  // Playing: laser swat
+  const ang = Math.atan2(cy - CAT_Y, cx - CAT_X);
+  const reach = Math.min(SWAT_REACH, Math.hypot(cx - CAT_X, cy - CAT_Y));
+  const x0 = CAT_X + Math.cos(ang) * 34, y0 = CAT_Y + Math.sin(ang) * 34;   // from the cat's head
+  let x1 = CAT_X + Math.cos(ang) * reach, y1 = CAT_Y + Math.sin(ang) * reach;
 
-  swatProgress = 0;
-  playSwat();
+  const hazR = h => h.type === 'shooter' ? h.r * 2.5 + 12 : h.type === 'chili' ? h.r * 2.5 + 10 : h.r * 3 + 14;
+  const potR = p => p.r * (p.isChunk ? 1.8 : 1.6) + 8;
+  const targets = [];
+  if (mode === 'spicy') for (const h of hazards) if (h.alive) targets.push({ o: h, kind: 'haz', R: hazR(h) });
+  for (const p of potatoes) if (p.alive) targets.push({ o: p, kind: 'pot', R: potR(p) });
 
-  if (mode === 'spicy') {
-    for (const h of hazards) {
-      if (!h.alive || Math.hypot(cx - h.x, cy - h.y) >= (h.type === 'shooter' ? h.r * 2.5 + 12 : h.type === 'chili' ? h.r * 2.5 + 10 : h.r * 3 + 14)) continue;
-      h.alive = false; swatCount++;
-      const pts = h.type === 'shooter' ? 15 : h.type === 'chili' ? 8 : 3;
-      score += pts;
-      burst(h.x, h.y, 14, h.type === 'sauce' ? '#ff3311' : '#ff8833');
-      addFloat(h.x, h.y - 22, '+' + pts, '#ffaa55');
-      if (h.type === 'chili') {
-        milk = Math.min(100, milk + 20);
-        if (shieldLock && milk >= 20) shieldLock = false;
-        addFloat(h.x, h.y - 44, '+20 MILK 🥛', '#ffffff');
-        playSplash();
-      }
-      playPop();
-      if (swatCount % 10 === 0) { tinCans++; playMeow(); addFloat(CAT_X, CAT_Y - 65, 'MEOW! 🥫', '#ffcc44'); }
-      return;
+  // 1) whatever is under the cursor (within reach); 2) else the first thing the beam touches
+  let hit = targets.find(t => Math.hypot(cx - t.o.x, cy - t.o.y) < t.R &&
+                              Math.hypot(t.o.x - CAT_X, t.o.y - CAT_Y) <= SWAT_REACH + t.R);
+  if (!hit) {
+    let best = Infinity;
+    const ex = CAT_X + Math.cos(ang) * SWAT_REACH, ey = CAT_Y + Math.sin(ang) * SWAT_REACH;
+    for (const t of targets) {
+      const { d, t: along } = segDist(t.o.x, t.o.y, x0, y0, ex, ey);
+      if (d < t.o.r + 12 && along < best) { best = along; hit = t; }
     }
   }
+  if (hit) { x1 = hit.o.x; y1 = hit.o.y; }
 
-  for (const p of potatoes) {
-    if (!p.alive) continue;
-    if (Math.hypot(cx - p.x, cy - p.y) < p.r * (p.isChunk ? 1.8 : 1.6) + 8) {
-      p.alive = false;
-      swatCount++;
+  lasers.push({ x1: x0, y1: y0, x2: x1, y2: y1, life: 1 });
+  playLaser();
+  if (!hit) return;
 
-      if (!p.isChunk) {
-        score += 10;
-        spawnChunks(p.x, p.y);
-        burst(p.x, p.y, 20, SPICY() ? '#ff8844' : '#cc88ff');
-        addFloat(p.x, p.y - 22, '+10', '#ffff88');
-        playCrack();
-        playPurr();
-      } else {
-        score += 5;
-        burst(p.x, p.y, 12, SPICY() ? '#ff5522' : '#aa66ff');
-        addFloat(p.x, p.y - 22, '+5', '#88ffaa');
-        playPop();
-        playPurr();
-      }
-
-      if (swatCount % 10 === 0) {
-        tinCans++;
-        playMeow();
-        addFloat(CAT_X, CAT_Y - 65, 'MEOW! 🥫', '#ffcc44');
-      }
-      break;
+  if (hit.kind === 'haz') {
+    const h = hit.o;
+    h.alive = false; swatCount++;
+    const pts = h.type === 'shooter' ? 15 : h.type === 'chili' ? 8 : 3;
+    score += pts;
+    burst(h.x, h.y, 14, h.type === 'sauce' ? '#ff3311' : '#ff8833');
+    addFloat(h.x, h.y - 22, '+' + pts, '#ffaa55');
+    if (h.type === 'chili') {
+      milk = Math.min(100, milk + 20);
+      if (shieldLock && milk >= 20) shieldLock = false;
+      addFloat(h.x, h.y - 44, '+20 MILK 🥛', '#ffffff');
+      playSplash();
     }
+    playPop();
+  } else {
+    const p = hit.o;
+    p.alive = false; swatCount++;
+    if (!p.isChunk) {
+      score += 10;
+      spawnChunks(p.x, p.y);
+      burst(p.x, p.y, 20, SPICY() ? '#ff8844' : '#cc88ff');
+      addFloat(p.x, p.y - 22, '+10', '#ffff88');
+      playCrack();
+    } else {
+      score += 5;
+      burst(p.x, p.y, 12, SPICY() ? '#ff5522' : '#aa66ff');
+      addFloat(p.x, p.y - 22, '+5', '#88ffaa');
+      playPop();
+    }
+    playPurr();
+  }
+
+  if (swatCount % 10 === 0) {
+    tinCans++;
+    playMeow();
+    addFloat(CAT_X, CAT_Y - 65, 'MEOW! 🥫', '#ffcc44');
   }
 });
 

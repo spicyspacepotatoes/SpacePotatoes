@@ -22,12 +22,11 @@ Open `index.html` in a browser. No build step or dependencies.
 | Swat | Left-click (within swat range) |
 | Milk shield (Spicy) | Hold Space or right mouse button |
 
-## Repositories
+## Repository
 
-- **Upstream (authoritative):** `bsommers/SpacePotatoes`. Commit and push here.
-- **Origin (org mirror):** `spicyspacepotatoes/SpacePotatoes`.
+The only remote is the org repo `spicyspacepotatoes/SpacePotatoes`; both the `origin` and `upstream` remotes point at it.
 
-`scripts/sync_repo.sh` pulls from upstream and pushes to the org. It is the same script flowscope uses, with a different config block.
+`scripts/sync_repo.sh` pulls any changes from the org repo, then pushes local commits to it. It is the same script flowscope uses, with a different config block.
 
 ```sh
 ./scripts/sync_repo.sh            # pull from upstream, push to origin

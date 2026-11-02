@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sync repository: pull authoritative updates from upstream (bsommers/SpacePotatoes)
-# and push updates to origin (spicyspacepotatoes/SpacePotatoes).
+# Sync repository with the spicyspacepotatoes org (spicyspacepotatoes/SpacePotatoes):
+# pull any remote changes, then push local commits. The org repo is the only remote.
 #
 # Adapted from flowscope's scripts/sync_repo.sh; only the config block below differs.
 #
@@ -25,7 +25,7 @@ cd "$REPO_ROOT"
 
 # ── Project config ──
 PROJECT_NAME="SpacePotatoes"
-UPSTREAM_SLUG="bsommers/SpacePotatoes"
+UPSTREAM_SLUG="spicyspacepotatoes/SpacePotatoes"
 ORIGIN_SLUG="spicyspacepotatoes/SpacePotatoes"
 UPSTREAM_URL="https://github.com/${UPSTREAM_SLUG}.git"
 ORIGIN_URL="https://github.com/${ORIGIN_SLUG}.git"
